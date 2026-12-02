@@ -1,0 +1,40 @@
+# TreeDAW Desktop (Ubuntu/Linux): то же C++20-ядро, что и в APK (без Android-заголовков).
+#   cmake -S desktop -B build-desktop -DTREEDAW_GUI=ON && cmake --build build-desktop -j
+# Зависимости GUI-режима:  sudo apt install build-essential cmake libglfw3-dev libgl1-mesa-dev libasound2-dev
+# miniaudio (вывод звука: ALSA / PulseAudio / PipeWire через слой совместимости) и Dear ImGui скачиваются автоматически (нужен интернет при конфигурации).
+cmake_minimum_required(VERSION 3.22)
+project(treedaw_desktop LANGUAGES C CXX)
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+if(NOT CMAKE_BUILD_TYPE)
+  set(CMAKE_BUILD_TYPE Release)
+endif()
+option(TREEDAW_AUDIO "Realtime audio through miniaudio" ON)
+option(TREEDAW_GUI "Dear ImGui + OpenGL interface" OFF)
+
+set(CORE ${CMAKE_CURRENT_SOURCE_DIR}/../app/src/main/cpp)
+add_executable(treedaw main.cpp ${CORE}/Engine.cpp ${CORE}/EngineAudio.cpp ${CORE}/EngineRender.cpp ${CORE}/Demo.cpp ${CORE}/Arrangement.cpp ${CORE}/treedaw_api.cpp)
+target_include_directories(treedaw PRIVATE ${CORE})
+target_compile_options(treedaw PRIVATE -O3 -ffast-math -fno-finite-math-only)
+find_package(Threads REQUIRED)
+target_link_libraries(treedaw PRIVATE Threads::Threads ${CMAKE_DL_LIBS} m)
+
+include(FetchContent)
+if(TREEDAW_AUDIO)
+  FetchContent_Declare(miniaudio URL https://raw.githubusercontent.com/mackron/miniaudio/0.11.21/miniaudio.h DOWNLOAD_NO_EXTRACT TRUE)
+  FetchContent_MakeAvailable(miniaudio)
+  target_include_directories(treedaw PRIVATE ${miniaudio_SOURCE_DIR})
+  target_compile_definitions(treedaw PRIVATE TREEDAW_AUDIO=1)
+endif()
+if(TREEDAW_GUI)
+  find_package(OpenGL REQUIRED)
+  find_package(glfw3 REQUIRED)
+  FetchContent_Declare(imgui GIT_REPOSITORY https://github.com/ocornut/imgui.git GIT_TAG v1.90.9)
+  FetchContent_MakeAvailable(imgui)
+  add_library(imgui_lib STATIC ${imgui_SOURCE_DIR}/imgui.cpp ${imgui_SOURCE_DIR}/imgui_draw.cpp ${imgui_SOURCE_DIR}/imgui_tables.cpp ${imgui_SOURCE_DIR}/imgui_widgets.cpp
+      ${imgui_SOURCE_DIR}/backends/imgui_impl_glfw.cpp ${imgui_SOURCE_DIR}/backends/imgui_impl_opengl3.cpp)
+  target_include_directories(imgui_lib PUBLIC ${imgui_SOURCE_DIR} ${imgui_SOURCE_DIR}/backends)
+  target_link_libraries(imgui_lib PUBLIC glfw OpenGL::GL)
+  target_link_libraries(treedaw PRIVATE imgui_lib)
+  target_compile_definitions(treedaw PRIVATE TREEDAW_GUI=1)
+endif()
